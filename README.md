@@ -108,6 +108,31 @@ ls /sys/bus/w1/devices/      # 28-xxxxxxxxxxxx — датчик найден
 | `mode=auto` / `on` / `off` | режим |
 | `sh <имя>` | показать: `hotter`, `cooler`, `ctempl`, `tdelta`, `r1`, `tlevels`, `mode`, `time`, `ip` |
 
+## План: датчики как в donoff2
+
+Добавить все датчики, которые есть в прошивке розеток
+[donoff2](https://github.com/dmnovikov/donoff2), с теми же именами величин в MQTT, чтобы панель и
+термостат (`tsensor=`) работали с NAPI-C так же, как с розетками:
+
+| датчик | величины | шина на NAPI-C |
+|---|---|---|
+| DS18B20, несколько штук | `temp_in`, `temp_out`, `temp_out2`, `temp1`..`temp5` (°C) | 1-Wire |
+| DHT22 / AM2302, DHT11 | `dht_temp` (°C), `dht_humidity` (%) | GPIO |
+| BME280 | `bme_temp` (°C), `bme_humidity` (%), `bme_pressure` (гПа) | I2C |
+| MAX44009, BH1750 | `lux` (лк) | I2C |
+| ADS1115 | `ads0`..`ads3` (сырые значения АЦП) | I2C |
+| ADS1115 + 4 термистора NTC 10 кОм | `temp_ntc0`..`temp_ntc3` (°C) | I2C |
+| Термопара MAX6675 | `temp_tc` (°C) | SPI |
+| Токовые клещи SCT013, 1 и 3 шт. | `current`, `sct013_1`..`sct013_3` (А) | через АЦП (ADS1115) |
+| Счётчик PZEM-004T | `pzem_voltage`, `pzem_current`, `pzem_power`, `pzem_energy` | Modbus RTU (RS-485 / UART) |
+| Счётчик JSY-MK-163 / JSY1003F | `jsy_voltage`, `jsy_current`, `jsy_power`, `jsy_energy`, `jsy_pf`, `jsy_freq` | Modbus RTU |
+| Трёхфазный счётчик JSY-MK-333 | `jsy3_ua..uc`, `jsy3_ia..ic`, `jsy3_pa..pc`, `jsy3_pfa..pfc`, `jsy3_p`, `jsy3_energy`, `jsy3_freq` | Modbus RTU |
+| Датчик другого устройства | `temp_remote` (°C), `rsensor=<устройство>/<величина>` | MQTT |
+
+И расчётные величины donoff2: `temp_odd` (разность двух температур) и `strong_sec` (сколько
+секунд величина выше порога, для ограничителя нагрузки). Вместе с датчиками — выбор датчика
+термостата `tsensor=` и `out/meta` со списком датчиков, как у donoff2.
+
 ## Что ещё в репозитории
 
 `cmd/donoff-panel` — ранняя версия панели donoff; развивается она теперь в
