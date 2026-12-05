@@ -87,6 +87,7 @@ func run(chip string, line int, activeLow bool, sensorID, listen, trusted, token
 	log.Printf("donoff %s: relay %s (active %s), sensors %v, %s, setpoint %.1f, hysteresis %.1f, mode %s",
 		version, relay, map[bool]string{false: "high", true: "low"}[activeLow], sensor.Find(), c.Action, c.Setpoint, c.Hysteresis, c.Mode)
 
+	mqtt.Firmware = version
 	mq := mqtt.New(th, mqttState)
 
 	ln, err := net.Listen("tcp", listen)

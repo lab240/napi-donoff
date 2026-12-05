@@ -48,6 +48,8 @@ const (
 	chOntime   = "/out/time_comm"
 	chDowntime = "/out/time_down"
 	chInfo     = "/out/info"
+	chMeta     = "/out/meta"
+	chRSSI     = "/out/rssi"
 	chLog      = "/out/log"
 	chParams   = "/in/params"
 
@@ -122,9 +124,13 @@ type Client struct {
 	lastIn  time.Time
 	lastFan *bool
 	lastErr string
+	meta    string // the out/meta last published ("" = again at the next round)
 }
 
 // New loads the config from path; Start connects when it is enabled.
+// Firmware is "fw" of out/meta (main sets the version).
+var Firmware = "dev"
+
 func New(th *thermo.Thermostat, path string) *Client {
 	c := &Client{th: th, path: path, cfg: DefaultConfig(), st: Status{State: "off", Since: time.Now()}}
 	if b, err := os.ReadFile(path); err == nil {
@@ -201,6 +207,9 @@ func (c *Client) Start() {
 			c.setState("connected", "")
 			log.Printf("mqtt: connected to %s:%d, topics %s/...", cfg.Server, cfg.Port, cfg.Prefix())
 			cl.Subscribe(cfg.Prefix()+chParams, 0, func(_ paho.Client, m paho.Message) { c.onCommand(string(m.Payload())) })
+			c.mu.Lock()
+			c.meta = ""
+			c.mu.Unlock()
 			c.publishAll(true)
 		}).
 		SetConnectionLostHandler(func(_ paho.Client, err error) { c.setState("connecting", "connection lost: "+err.Error()) }).
@@ -270,14 +279,16 @@ func (c *Client) Stop() {
 	c.setState("off", "")
 }
 
-func (c *Client) publish(ch, payload string) {
+func (c *Client) publish(ch, payload string) { c.pub(ch, payload, false) }
+
+func (c *Client) pub(ch, payload string, retained bool) {
 	c.mu.Lock()
 	cl, prefix := c.cli, c.cfg.Prefix()
 	c.mu.Unlock()
 	if cl == nil || !cl.IsConnectionOpen() {
 		return
 	}
-	cl.Publish(prefix+ch, 0, false, payload)
+	cl.Publish(prefix+ch, 0, retained, payload)
 	c.mu.Lock()
 	c.st.Published++
 	c.mu.Unlock()
@@ -315,6 +326,24 @@ func (c *Client) publishAll(periodic bool) {
 	}
 	c.publish(chOntime, on)
 	c.publish(chDowntime, off)
+	c.publishLink()
+}
+
+// publishLink: out/meta (retained, as donoff2) when it changed, with "link" ethernet / wifi of the default
+// route, and out/rssi (dBm) on Wi-Fi.
+func (c *Client) publishLink() {
+	link, dbm, ok := netLink()
+	m := fmt.Sprintf(`{"type":"napi-termostat","fw":%q,"link":%q,"relays":1,"sensors":[{"name":"temp_out","unit":"C","mult":100}]}`, Firmware, link)
+	c.mu.Lock()
+	changed := m != c.meta
+	c.meta = m
+	c.mu.Unlock()
+	if changed {
+		c.pub(chMeta, m, true)
+	}
+	if ok {
+		c.publish(chRSSI, strconv.Itoa(dbm))
+	}
 }
 
 func (c *Client) answer(s string) {
