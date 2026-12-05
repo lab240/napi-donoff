@@ -283,7 +283,8 @@ func (c *Client) publish(ch, payload string) {
 	c.mu.Unlock()
 }
 
-// publishAll sends the relay at once when it changed, and everything when periodic.
+// publishAll sends everything when periodic, and at once when the relay changed: the panel then
+// shows the temperature the thermostat switched on, not the one of the previous round.
 func (c *Client) publishAll(periodic bool) {
 	s := c.th.Status()
 	c.mu.Lock()
@@ -292,13 +293,7 @@ func (c *Client) publishAll(periodic bool) {
 	fan := s.Fan
 	c.lastFan = &fan
 	c.mu.Unlock()
-	if changed {
-		c.publish(chRelay, b01(s.Fan))
-		if !first {
-			c.publish(chLog, fmt.Sprintf("R1 %s: %s, T=%s", map[bool]string{true: "ON", false: "OFF"}[s.Fan], s.Reason, tempStr(s.Temp)))
-		}
-	}
-	if !periodic {
+	if !periodic && !changed {
 		return
 	}
 	if s.Temp != nil {
@@ -306,8 +301,9 @@ func (c *Client) publishAll(periodic bool) {
 	} else if s.SensorErr != "" {
 		c.publish(chLog, "sensor error: "+s.SensorErr)
 	}
-	if !changed {
-		c.publish(chRelay, b01(s.Fan))
+	c.publish(chRelay, b01(s.Fan))
+	if changed && !first {
+		c.publish(chLog, fmt.Sprintf("R1 %s: %s, T=%s", map[bool]string{true: "ON", false: "OFF"}[s.Fan], s.Reason, tempStr(s.Temp)))
 	}
 	now := time.Now()
 	c.publish(chUptime, hms(now.Sub(s.Started)))
